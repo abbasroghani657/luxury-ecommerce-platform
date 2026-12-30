@@ -184,6 +184,34 @@ const SPAM_WORDS = [
   "trendy",
 ];
 
+const TRAILING_STOP_WORDS = new Set([
+  "for",
+  "with",
+  "and",
+  "or",
+  "in",
+  "on",
+  "of",
+  "to",
+  "by",
+  "from",
+  "the",
+  "a",
+  "an",
+  "at",
+  "as",
+  "set",
+]);
+
+function titleCaseToken(token: string): string {
+  return token
+    .split("-")
+    .map((part) =>
+      part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ""
+    )
+    .join("-");
+}
+
 export function brandifyCjTitle(rawTitle: string): string {
   let cleaned = rawTitle;
   SPAM_WORDS.forEach((word) => {
@@ -193,13 +221,23 @@ export function brandifyCjTitle(rawTitle: string): string {
     .replace(/[^a-zA-Z0-9\s'-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
   const words = cleaned
     .split(" ")
-    .slice(0, 6)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
-  return words.length > 0
-    ? `Signature ${words.join(" ")}`
-    : "Signature Everyday Essential";
+    .filter(Boolean)
+    .slice(0, 6);
+
+  while (
+    words.length > 2 &&
+    TRAILING_STOP_WORDS.has(words[words.length - 1].toLowerCase()) &&
+    words[words.length - 1].toLowerCase() !== "set"
+  ) {
+    words.pop();
+  }
+
+  const formatted = words.map(titleCaseToken).join(" ").trim();
+  if (!formatted) return "Signature Everyday Essential";
+  return /^signature\b/i.test(formatted) ? formatted : `Signature ${formatted}`;
 }
 
 function mapCountryCode(country: string): string {
