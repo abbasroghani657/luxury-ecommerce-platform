@@ -81,3 +81,54 @@ export async function captureServerPayPalOrder(
     id: data.id as string,
   };
 }
+
+export function isPayPalConfigured(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET
+  );
+}
+
+export async function verifyServerPayPalOrder(
+  paypalOrderId: string,
+  expectedUsdTotal: number
+): Promise<{ verified: boolean; reason?: string }> {
+  try {
+    const token = await getPayPalAccessToken();
+    const res = await fetch(
+      `${PAYPAL_BASE}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      return { verified: false, reason: "PayPal order lookup failed." };
+    }
+    const data = await res.json();
+    if (data?.status !== "COMPLETED") {
+      return {
+        verified: false,
+        reason: `PayPal order status is ${data?.status || "incomplete"}.`,
+      };
+    }
+
+    const unit = data?.purchase_units?.[0];
+    const capturedAmount =
+      unit?.payments?.captures?.[0]?.amount?.value || unit?.amount?.value;
+    const paidUsd = Number(capturedAmount);
+    if (!Number.isFinite(paidUsd) || Math.abs(paidUsd - expectedUsdTotal) > 0.05) {
+      return {
+        verified: false,
+        reason: "Captured PayPal amount does not match order total.",
+      };
+    }
+
+    return { verified: true };
+  } catch {
+    return { verified: false, reason: "Unable to verify PayPal payment." };
+  }
+}
